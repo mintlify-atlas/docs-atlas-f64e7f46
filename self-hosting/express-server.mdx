@@ -1,0 +1,120 @@
+---
+title: "Self-host the MeterX Express.js speed test server"
+description: "Deploy the MeterX Express.js server on your own hardware for LAN speed testing or private network use — same API surface as the Cloudflare Worker."
+---
+
+The Express server is a self-host alternative to the Cloudflare Worker. It exposes the same API surface — download, upload, ping, and health endpoints — and runs on any machine with Node.js. Use it for LAN speed testing, private network deployments, or situations where you need a single-location server you fully control.
+
+## Prerequisites
+
+- Node.js (LTS)
+- npm
+
+## Quick start
+
+<Steps>
+  <Step title="Clone the repository and install dependencies">
+    ```bash
+    git clone https://github.com/ajithakdev/meterx-server.git
+    cd meterx-server
+    npm install
+    ```
+  </Step>
+
+  <Step title="Build all packages">
+    ```bash
+    npm run build
+    ```
+
+    This compiles the TypeScript source for all workspace packages, including `packages/server`.
+  </Step>
+
+  <Step title="Start the server">
+    ```bash
+    npm start
+    ```
+
+    This runs `node packages/server/dist/server.js`. You should see:
+
+    ```
+    MeterX Server running on http://localhost:3000
+    ```
+  </Step>
+
+  <Step title="Confirm the server is reachable">
+    The server listens on port 3000 by default (configurable via the `PORT` environment variable). You can verify it is running:
+
+    ```bash
+    curl http://localhost:3000/health
+    ```
+  </Step>
+
+  <Step title="Set the custom server URL in the extension">
+    Open MeterX Settings and enter `http://localhost:3000` (or your server's network address) in the **Custom Server URL** field, then save.
+  </Step>
+</Steps>
+
+## Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `3000` | Port the server listens on |
+| `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated list of additional allowed origins |
+| `DOWNLOAD_FILE_MB` | `1` | Size of the pre-generated test file in MB. Valid values: `1`, `5`, `10`, `25` |
+
+Example with custom values:
+
+```bash
+CORS_ORIGINS=https://myapp.example.com DOWNLOAD_FILE_MB=10 npm start
+```
+
+## CORS configuration
+
+Browser extension origins are always permitted regardless of `CORS_ORIGINS`:
+
+- `chrome-extension://` — Chrome and Edge extensions
+- `moz-extension://` — Firefox extensions
+
+Use `CORS_ORIGINS` to allow additional origins, such as a web application on your network that calls the server directly:
+
+```bash
+CORS_ORIGINS=http://192.168.1.50:8080,https://myapp.example.com npm start
+```
+
+<Note>
+Multiple origins are separated by commas. Leading and trailing whitespace around each origin is trimmed automatically.
+</Note>
+
+## Rate limits
+
+The server applies per-IP rate limits to prevent abuse:
+
+| Endpoint | Limit |
+|---|---|
+| `/ping` | 240 requests per minute |
+| `/test-file/:size` (download) | 120 requests per minute |
+| `/upload` | 120 requests per minute |
+
+These limits accommodate multi-stream tests that run several parallel requests within an 8-second measurement window.
+
+## Trust proxy
+
+`app.set('trust proxy', 1)` is enabled in `app.ts`. This is required when running behind a reverse proxy such as nginx, Cloudflare, or Render so that rate limiting uses the real client IP from the `X-Forwarded-For` header rather than the proxy's IP.
+
+## Test file generation
+
+Download test files (1, 5, 10, and 25 MB) are generated on demand in `packages/server/test-files/` using `Buffer.alloc()`. The file for the size configured in `DOWNLOAD_FILE_MB` is pre-generated at startup. All other sizes are generated the first time they are requested and cached on disk for subsequent requests.
+
+<Warning>
+The test file directory is created relative to the compiled server binary. If you move the binary, ensure the `packages/server/test-files/` directory is writable from its new location.
+</Warning>
+
+## Production deployment tips
+
+<Tip>
+For production deployments, place the server behind nginx or Cloudflare as a reverse proxy. `trust proxy: 1` is already configured, so rate limiting will use the correct client IP.
+</Tip>
+
+- Set `CORS_ORIGINS` to the specific origins that need access. Avoid leaving it at the default `http://localhost:3000` in production.
+- Use a process manager such as `pm2` or a systemd service to keep the server running after restarts.
+- If exposing the server to a LAN, ensure your firewall allows inbound connections on the configured port.

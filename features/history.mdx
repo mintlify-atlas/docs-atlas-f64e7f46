@@ -1,0 +1,80 @@
+---
+title: "Speed test history: track and export past results"
+description: "MeterX stores your last 200 speed test results locally in chrome.storage.local, showing the 7 most recent in the popup with color-coded quality indicators."
+---
+
+MeterX keeps a local record of every test you run. History is stored entirely on your device using `chrome.storage.local` — it is never uploaded to a server or synced to your Google account. There is no cloud component.
+
+## Storage
+
+Up to **200 results** are retained (`MAX_HISTORY = 200`). When a new result arrives and the limit has been reached, the oldest entry is dropped. Results are stored as a JSON array keyed `history` in `chrome.storage.local`.
+
+<Note>
+`chrome.storage.local` is sandboxed to the MeterX extension. Other extensions and websites cannot read it. The data never leaves your device.
+</Note>
+
+## Popup display
+
+The popup shows the **7 most recent results** (`HISTORY_DISPLAY = 7`) in a collapsible history panel. Each row displays:
+
+- A **color-coded quality dot** derived from the entry's download speed, upload speed, and ping (the same Excellent / Good / Fair / Poor classification used on the main result screen)
+- The **date and time** of the test (short month, day, and `HH:MM`)
+- **Download** and **upload speeds** in Mbps
+
+Click the History toggle in the popup to expand or collapse the panel.
+
+## History entry fields
+
+Every stored entry conforms to the `HistoryEntry` interface from `@meterx/shared`:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string?` | Optional unique identifier for the entry |
+| `timestamp` | `number` | Unix milliseconds when the test completed |
+| `downloadSpeed` | `number?` | Download speed in Mbps |
+| `uploadSpeed` | `number?` | Upload speed in Mbps |
+| `ping` | `number?` | Average round-trip time in ms |
+| `jitter` | `number?` | Mean absolute deviation between consecutive pings in ms |
+| `packetLoss` | `number?` | Percentage of lost ping probes |
+| `bufferbloatDelta` | `number?` | Loaded-ping median minus idle ping in ms |
+| `bufferbloatGrade` | `'A'|'B'|'C'|'D'|'F'?` | Letter grade for bufferbloat |
+| `dnsLookupMs` | `number?` | DNS resolution time from Resource Timing API in ms |
+| `ipv4Ok` | `boolean?` | Whether the server was reached over IPv4 |
+| `ipv6Ok` | `boolean?` | Whether the server was reached over IPv6 |
+| `edge` | `string?` | IATA code of the Cloudflare PoP that served the test |
+
+## Scheduled tests
+
+MeterX can run tests automatically at a configurable interval. Results from scheduled tests accumulate in the same history store alongside manually triggered tests. Scheduled entries are indistinguishable from manual ones in the history list.
+
+See [Configure MeterX: server URL, schedule, and notifications](/features/settings) for how to set up a schedule.
+
+## Clearing history
+
+History is stored in `chrome.storage.local`. To clear it:
+
+<Steps>
+  <Step title="Open browser extension storage">
+    In Chrome, navigate to `chrome://extensions`, enable Developer mode, and click **Inspect views** for MeterX to open DevTools.
+  </Step>
+  <Step title="Clear storage">
+    In the DevTools console, run:
+    ```javascript
+    chrome.storage.local.remove('history')
+    ```
+  </Step>
+</Steps>
+
+Alternatively, removing and reinstalling the extension clears all local storage.
+
+## Export
+
+History data can be exported in three formats directly from the popup's export menu:
+
+- **PDF** — a network health report with quality assessment, trend analysis, anomaly detection, use-case scores, and a full history table. File name: `MeterX-Report-YYYY-MM-DD.pdf`.
+- **JSON** — machine-readable export of all history entries with ISO timestamps. File name: `meterx-export-YYYY-MM-DD.json`.
+- **CSV** — spreadsheet-compatible export of all history entries. File name: `meterx-export-YYYY-MM-DD.csv`.
+
+All exports are generated client-side in the browser — no data is sent to any server.
+
+See [Export test results as PDF, JSON, or CSV from MeterX](/features/pdf-export) for details on all export formats.

@@ -1,0 +1,79 @@
+---
+title: "What is MeterX? Open-source browser speed tester"
+description: "MeterX is an open-source browser extension that measures download, upload, ping, jitter, packet loss, and bufferbloat — all stored locally."
+---
+
+MeterX is an open-source browser extension that runs a full internet speed test from your toolbar. It measures download speed, upload speed, ping, jitter, packet loss, and bufferbloat without sending any data to third-party analytics services. All results are stored locally in your browser — no account required.
+
+## Key features
+
+- **Full speed test** — download (Mbps), upload (Mbps), ping (ms), jitter (ms), and packet loss (%)
+- **Bufferbloat grading** — measures latency under load and assigns a grade from A to F
+- **Use-case readiness labels** — rates your connection for Calls, Streaming, Gaming, and Uploads
+- **Connection quality badge** — shows your current rating (Excellent / Good / Fair / Poor) on the extension icon
+- **PDF health report** — exports a complete network report as a downloadable PDF
+- **Test history** — displays the last 7 results; stores up to 200 locally
+- **Cloudflare edge backend** — serverless worker deployed at 300+ points of presence worldwide
+- **Self-hostable Express.js server** — an Express.js 5 fallback for LAN environments or private self-hosting
+- **No tracking, no accounts** — every result stays in your browser; no data leaves without your knowledge
+
+## Architecture
+
+MeterX is a monorepo with three packages. The extension communicates with either the Cloudflare Worker (default) or the self-hosted Express server over the same API.
+
+```text
+meterx-server/
+  packages/
+    extension/        # Browser extension (TypeScript, Manifest V3, esbuild)
+      src/
+        background.ts     # Service worker — test orchestration
+        popup.ts          # Popup UI, history, PDF export
+      static/             # HTML, CSS, manifest, icons
+      build.mjs           # esbuild bundler
+
+    worker/           # Cloudflare Worker — primary backend (serverless)
+      src/index.ts        # Edge handler — download, upload, ping, health
+      wrangler.toml       # Wrangler config
+
+    server/           # Express.js server — self-host fallback
+      src/
+        app.ts            # Express app (routes, middleware)
+        server.ts         # Entry point
+        app.test.ts       # Vitest + supertest (8 tests)
+```
+
+```text
+Browser Extension  -->  Cloudflare Worker (default, 300+ PoPs)
+                   -->  Express Server    (self-host / LAN fallback)
+```
+
+## Tech stack
+
+| Layer | Technologies |
+|-------|-------------|
+| Extension | TypeScript, Manifest V3, esbuild |
+| Worker | Cloudflare Workers, TypeScript, Wrangler |
+| Server | TypeScript, Express.js 5, esbuild |
+| Testing | Vitest, supertest |
+| CI | GitHub Actions |
+
+## Get started
+
+<CardGroup cols={2}>
+  <Card title="Install MeterX" icon="download" href="/installation">
+    Clone the repo, build from source, and load the unpacked extension in Chrome or Edge.
+  </Card>
+  <Card title="Run your first test" icon="gauge" href="/quickstart">
+    Open the popup, click Start Test, and get results in about 20 seconds.
+  </Card>
+  <Card title="Self-hosting" icon="server" href="/self-hosting/overview">
+    Deploy the Express server or Cloudflare Worker on your own infrastructure.
+  </Card>
+  <Card title="Architecture" icon="diagram-project" href="/concepts/architecture">
+    Understand how the extension, worker, and server communicate.
+  </Card>
+</CardGroup>
+
+## License
+
+MeterX is released under the [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0) license. Source is available at [github.com/ajithakdev/meterx-server](https://github.com/ajithakdev/meterx-server).

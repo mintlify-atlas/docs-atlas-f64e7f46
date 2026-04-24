@@ -1,0 +1,112 @@
+---
+title: "Connection quality ratings and use-case readiness"
+description: "MeterX rates connections as Excellent, Good, Fair, or Poor and scores readiness for calls, streaming, gaming, and uploads against fixed thresholds."
+---
+
+After each test, MeterX evaluates your results against fixed thresholds to produce two types of ratings: an **overall quality tier** that summarises the connection in a single label, and **use-case readiness scores** that answer whether your connection can handle specific activities. Both ratings appear in the popup immediately after a test completes and are included in PDF reports.
+
+## Overall quality tiers
+
+MeterX compares download speed, upload speed, and ping against the following thresholds (defined in `QUALITY_THRESHOLDS`). The highest tier whose conditions are all met is the result.
+
+| Tier | Download | Upload | Ping | Jitter | Packet loss |
+|---|---|---|---|---|---|
+| **Excellent** | ≥ 100 Mbps | ≥ 20 Mbps | < 30 ms | < 10 ms | < 0.5% |
+| **Good** | ≥ 25 Mbps | ≥ 5 Mbps | < 60 ms | < 20 ms | < 1% |
+| **Fair** | ≥ 5 Mbps | ≥ 1 Mbps | < 120 ms | < 40 ms | < 3% |
+| **Poor** | below Fair | below Fair | above Fair | above Fair | above Fair |
+
+<Note>
+The quality tier shown in the popup (`getQuality` in `quality.ts`) uses a simplified three-condition check on download, upload, and ping only. The full five-metric thresholds from `QUALITY_THRESHOLDS` are used in PDF reports and comparisons.
+</Note>
+
+## Use-case readiness scores
+
+`scoreUseCases` in `quality.ts` independently evaluates four use cases and returns **Good**, **Okay**, or **Poor** for each. Scores depend on whichever metrics are most relevant to that activity.
+
+<AccordionGroup>
+  <Accordion title="Video calls">
+    Evaluates download, upload, ping, and jitter — all four matter for real-time two-way audio/video.
+
+    | Score | Conditions |
+    |---|---|
+    | **Good** | download ≥ 5 Mbps, upload ≥ 3 Mbps, ping < 100 ms, jitter < 30 ms |
+    | **Okay** | download ≥ 2 Mbps, upload ≥ 1 Mbps, ping < 200 ms |
+    | **Poor** | below Okay thresholds |
+  </Accordion>
+
+  <Accordion title="Streaming">
+    Evaluates download only. Upload and latency are not significant for passive video consumption.
+
+    | Score | Conditions |
+    |---|---|
+    | **Good** | download ≥ 25 Mbps (4K capable) |
+    | **Okay** | download ≥ 5 Mbps (HD capable) |
+    | **Poor** | download < 5 Mbps |
+  </Accordion>
+
+  <Accordion title="Gaming">
+    Evaluates ping, jitter, and packet loss. Download and upload speeds are secondary for most online games.
+
+    | Score | Conditions |
+    |---|---|
+    | **Good** | ping < 50 ms, jitter < 20 ms, packet loss < 1% |
+    | **Okay** | ping < 100 ms, jitter < 40 ms, packet loss < 3% |
+    | **Poor** | above Okay thresholds |
+  </Accordion>
+
+  <Accordion title="Uploads">
+    Evaluates upload speed only. Relevant for cloud backups, large file transfers, and live streaming.
+
+    | Score | Conditions |
+    |---|---|
+    | **Good** | upload ≥ 10 Mbps |
+    | **Okay** | upload ≥ 3 Mbps |
+    | **Poor** | upload < 3 Mbps |
+  </Accordion>
+</AccordionGroup>
+
+## Extension icon badge
+
+After each test, MeterX sets the extension icon badge to the measured download speed:
+
+- **≥ 100 Mbps** — displayed as a rounded integer (e.g. `142`)
+- **< 100 Mbps** — displayed with one decimal place (e.g. `47.3`)
+
+The badge background colour is `#007bff`. The badge clears if a test is cancelled before download completes.
+
+## Quality-drop notifications
+
+When scheduled tests are enabled, MeterX can send a browser notification if a test result is graded **Poor**. This is opt-in and configured in the settings page.
+
+<Tip>
+Enable quality-drop notifications alongside a short schedule interval (15 or 30 minutes) to get alerted quickly if your connection degrades during the day.
+</Tip>
+
+## Source code
+
+```typescript quality.ts
+export function getQuality(dl: number, ul: number, ping: number): QualityLabel {
+    if (dl >= 50 && ul >= 20 && ping < 30) return { label: 'Excellent', cls: 'excellent' };
+    if (dl >= 20 && ul >= 10 && ping < 60) return { label: 'Good', cls: 'good' };
+    if (dl >= 5 && ul >= 2 && ping < 150) return { label: 'Fair', cls: 'fair' };
+    return { label: 'Poor', cls: 'poor' };
+}
+
+export function scoreUseCases(
+    dl: number,
+    ul: number,
+    ping: number,
+    jitter?: number,
+    loss?: number,
+): UseCaseScores {
+    const j = jitter ?? 999;
+    const l = loss ?? 100;
+    return {
+        calls:  (dl >= 5 && ul >= 3 && ping < 100 && j < 30) ? 'good' : (dl >= 2 && ul >= 1 && ping < 200) ? 'okay' : 'poor',
+        stream: dl >= 25 ? 'good' : dl >= 5 ? 'okay' : 'poor',
+        gaming: (ping < 50 && j < 20 && l < 1) ? 'good' : (ping < 100 && j < 40 && l < 3) ? 'okay' : 'poor',
+        upload: ul >= 10 ? 'good' : ul >= 3 ? 'okay' : 'poor',
+    };
+}
+```

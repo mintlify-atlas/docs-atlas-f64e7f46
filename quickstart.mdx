@@ -1,80 +1,84 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: "Run your first speed test with MeterX in 20 seconds"
+description: "Learn how to run a complete internet speed test with MeterX — measuring download, upload, ping, jitter, and packet loss in about 20 seconds."
 ---
 
-## Get started in three steps
+Once MeterX is installed and loaded in Chrome or Edge, running a full speed test takes about 20 seconds. The test measures download speed, upload speed, ping, jitter, packet loss, and bufferbloat in sequence — no configuration required.
 
-Get your documentation site running locally and make your first customization.
+<Steps>
+  <Step title="Open the MeterX popup">
+    Click the MeterX icon in your browser toolbar. The popup opens showing your last test result (or a blank state on first run).
+  </Step>
 
-### Step 1: Set up your local environment
+  <Step title="Start the test">
+    Click **Start Test**. A progress bar appears with three phases:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    - **Download** — 4 parallel streams run for 8 seconds, streaming 25 MB chunks from the nearest Cloudflare edge location
+    - **Upload** — 3 parallel streams run for 8 seconds, sending 5 MB payloads
+    - **Ping** — 5 HEAD requests probe latency and measure jitter and packet loss
 
-### Step 2: Deploy your changes
+    Live speed readings update every 250 ms during download and upload phases.
+  </Step>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+  <Step title="Read your results">
+    When the test finishes, the popup displays:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    | Metric | Description |
+    |--------|-------------|
+    | Download | Speed in Mbps |
+    | Upload | Speed in Mbps |
+    | Ping | Average round-trip latency in ms |
+    | Jitter | Mean latency variation in ms |
+    | Packet loss | Percentage of lost ping probes |
+    | Bufferbloat | Graded A–F (loaded-ping delta vs idle ping) |
+  </Step>
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+  <Step title="Check your connection quality">
+    Below the metrics, MeterX shows your overall connection quality (**Excellent**, **Good**, **Fair**, or **Poor**) and use-case readiness labels for **Calls**, **Streaming**, **Gaming**, and **Uploads**.
 
-### Step 3: Go live
+    The quality rating and use-case scores are based on fixed thresholds — see [Quality ratings](/features/quality-ratings) for the exact values.
+  </Step>
+</Steps>
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+## Cancelling a test
+
+Click the **Cancel** button at any time to abort the test cleanly. The abort propagates immediately to all active download and upload streams.
+
+## Extension icon badge
+
+After each completed test, MeterX updates the badge on the extension icon with your download speed. Speeds of 100 Mbps or above are shown as integers; speeds below 100 Mbps show one decimal place.
+
+## Side panel
+
+MeterX also works in the browser side panel for a larger, persistent view. Open it via the side panel button in the popup header, or by right-clicking the extension icon and selecting **Open side panel**.
+
+## Default server
+
+By default, the extension tests against the Cloudflare Worker at:
+
+```
+https://meterx-speedtest.meterx-ajithakdev.workers.dev
+```
+
+This server auto-routes to the nearest of 300+ global Cloudflare edge locations. To use your own server, see [Settings](/features/settings) or [Self-hosting](/self-hosting/overview).
+
+<Tip>
+  The extension warm-up phase (a HEAD request to `/ping` before each test phase) establishes the TCP and TLS connection in advance, so download and upload timing is not skewed by connection setup overhead.
+</Tip>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Speed test mechanics" icon="chart-line" href="/features/speed-test">
+    How multi-stream measurement and windowed speed calculation work
+  </Card>
+  <Card title="Quality ratings" icon="star" href="/features/quality-ratings">
+    Exact thresholds for Excellent, Good, Fair, and Poor ratings
+  </Card>
+  <Card title="Settings" icon="gear" href="/features/settings">
+    Configure server URL, test schedule, and notifications
+  </Card>
+  <Card title="Export results" icon="file-export" href="/features/pdf-export">
+    Export history as PDF, JSON, or CSV
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

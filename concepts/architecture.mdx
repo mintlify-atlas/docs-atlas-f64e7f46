@@ -1,0 +1,91 @@
+---
+title: "MeterX architecture: extension, worker, and server"
+description: "MeterX is a four-package npm monorepo: a Manifest V3 browser extension, a Cloudflare Worker backend, an Express.js server, and a shared TypeScript type library."
+---
+
+MeterX is organized as an npm workspaces monorepo with four packages. The browser extension handles test orchestration and UI entirely in the client; it talks to one of two interchangeable backends — a Cloudflare Worker deployed at the edge by default, or a self-hosted Express.js server for LAN or private deployments. A shared TypeScript library (`@meterx/shared`) provides the types and constants consumed by both the extension and the server packages, keeping the contract between them explicit and type-safe.
+
+## Package layout
+
+```text
+meterx-server/
+  packages/
+    extension/        # Browser extension (TypeScript, Manifest V3, esbuild)
+      src/
+        background.ts     # Service worker — test orchestration
+        popup.ts          # Popup UI, history, PDF export
+      static/             # HTML, CSS, manifest, icons
+      build.mjs           # esbuild bundler
+
+    worker/           # Cloudflare Worker — primary backend (serverless)
+      src/index.ts        # Edge handler — download, upload, ping, health
+      wrangler.toml       # Wrangler config
+
+    server/           # Express.js server — self-host fallback
+      src/
+        app.ts            # Express app (routes, middleware)
+        server.ts         # Entry point
+        app.test.ts       # Vitest + supertest (8 tests)
+```
+
+## Data flow
+
+```text
+Browser Extension  -->  Cloudflare Worker (default, 300+ PoPs)
+                   -->  Express Server    (self-host / LAN fallback)
+```
+
+The extension reads the configured server URL from `chrome.storage.sync` at test start. Swapping backends requires only changing that URL — the API surface is identical across both backends.
+
+## Extension package
+
+The extension is a Manifest V3 browser extension bundled with esbuild. Its two entry points are:
+
+- **`background.ts`** — the Manifest V3 service worker. It owns all test logic: multi-stream download and upload measurement, ping/jitter probing, bufferbloat detection, and result storage. It listens for `chrome.runtime` messages from the popup and `chrome.alarms` events for scheduled tests.
+- **`popup.ts`** — the popup UI. It renders live progress, final results, test history (last 7 displayed, up to 200 stored in `chrome.storage.local`), and PDF health report export.
+
+Static assets — HTML, CSS, the extension manifest, and icons — live in `static/` and are copied into `dist/` at build time. The `build.mjs` script drives esbuild for both entry points.
+
+## Worker package
+
+The Cloudflare Worker is the default backend. It is deployed via Wrangler and runs at 300+ points of presence worldwide with no cold starts. It handles:
+
+- **Download** (`GET /test-file/:size`) — streams binary data in 64 KB chunks using `ReadableStream`, avoiding buffering the full payload in memory. Allowed sizes: 1, 5, 10, 25 MB.
+- **Upload** (`POST /upload`) — drains the request body without buffering.
+- **Ping** (`HEAD /ping`, `GET /ping`) — minimal response for latency measurement.
+- **Health** (`GET /health`) — returns status, server type, Cloudflare edge IATA code, and timestamp.
+- **IP detection** (`GET /ip`) — reflects the connecting IP address and family (`ipv4`/`ipv6`) back to the caller.
+
+CORS is restricted to `chrome-extension://` and `moz-extension://` origins. `Timing-Allow-Origin` is set to the same origins so the extension can read DNS lookup time from the Resource Timing API.
+
+## Server package
+
+The Express.js server exposes the same API surface as the Cloudflare Worker and is intended for self-hosting or LAN deployments. Key details:
+
+- **Framework**: Express.js 5
+- **Rate limiting**: `express-rate-limit` with separate buckets for ping (240 req/min), download (120 req/min), and upload (120 req/min) to accommodate multi-stream tests
+- **CORS**: allows `chrome-extension://` and `moz-extension://` origins unconditionally; additional origins are configurable via the `CORS_ORIGINS` environment variable
+- **Test files**: generated on demand and cached on disk in `test-files/`; the default size is controlled by the `DOWNLOAD_FILE_MB` environment variable
+- **Tests**: 8 Vitest + supertest tests in `app.test.ts`
+
+## Shared package
+
+`@meterx/shared` is the internal TypeScript library imported by both the extension and the server. It exports:
+
+| Export | Kind | Purpose |
+|---|---|---|
+| `TestResults` | interface | Final result payload sent from background to popup |
+| `TestProgress` | interface | Live progress updates during a test |
+| `PingResult` | interface | Ping, jitter, and packet loss from a measurement |
+| `HistoryEntry` | interface | Persisted record of a completed test |
+| `HealthResponse` | interface | Response shape for `GET /health` |
+| `IspPlan` | interface | User's configured ISP plan for comparison |
+| `Quality` | type | `'excellent' \| 'good' \| 'fair' \| 'poor'` |
+| `QUALITY_THRESHOLDS` | const | Numeric thresholds for each quality tier |
+| `USE_CASE_REQUIREMENTS` | const | Per-use-case minimum requirements |
+
+## Build system and CI
+
+- **Extension and server**: built with esbuild via `npm run build` at the workspace root
+- **Worker**: built and deployed with Wrangler (`npx wrangler dev` for local, `npx wrangler deploy` for production)
+- **CI**: GitHub Actions pipeline runs lint, type-check, build, and all tests on every push

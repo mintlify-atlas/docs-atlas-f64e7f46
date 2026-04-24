@@ -1,0 +1,80 @@
+---
+title: "CORS setup for the MeterX speed test API backends"
+description: "MeterX pre-configures CORS for browser extension origins on both backends. Add extra origins via the CORS_ORIGINS env var on the Express server."
+---
+
+Both the Cloudflare Worker and the Express server have CORS pre-configured for browser extensions. No additional setup is required to use MeterX from a Chrome or Firefox extension.
+
+## Default allowed origins
+
+| Origin | Allowed on | Notes |
+|--------|------------|-------|
+| `chrome-extension://*` | Worker, Express | Always allowed for Chrome extensions |
+| `moz-extension://*` | Worker, Express | Always allowed for Firefox extensions |
+| `null` | Worker only | Allowed for local development (e.g., file:// pages) |
+| No `Origin` header | Worker, Express | Always allowed for server-to-server requests and curl |
+
+Requests that arrive without an `Origin` header (such as direct curl calls or server-to-server requests) bypass the CORS check entirely and are always allowed.
+
+## Adding origins on the Express server
+
+Set the `CORS_ORIGINS` environment variable to a comma-separated list of additional origins before starting the server:
+
+```bash
+CORS_ORIGINS=https://myapp.example.com,https://test.example.com npm start
+```
+
+If `CORS_ORIGINS` is not set, the Express server defaults to allowing `http://localhost:3000` in addition to the extension origins.
+
+<Tip>
+  If you are adding MeterX to a web page (not a browser extension), add your page's origin to `CORS_ORIGINS` on the Express server, or deploy your own Cloudflare Worker and update the `corsHeaders` function to include your origin.
+</Tip>
+
+## CORS rejection
+
+Requests from origins that are not in the allowed list receive a CORS error. The browser blocks the response before the JavaScript caller can read it. The server still processes the request and returns a response — the browser enforces the restriction client-side based on the `Access-Control-Allow-Origin` header value (which will be empty for rejected origins).
+
+## Preflight requests
+
+Both backends handle `OPTIONS` preflight requests automatically. The response status is `204 No Content` with the full set of CORS headers. The preflight result is cached by the browser for up to 86,400 seconds (24 hours), as set by `Access-Control-Max-Age`.
+
+## Timing-Allow-Origin
+
+Both backends set the `Timing-Allow-Origin` response header to the allowed origin. This enables the browser's [Resource Timing API](https://developer.mozilla.org/en-US/docs/Web/API/Performance_API/Resource_timing) to expose DNS lookup times (`domainLookupStart`, `domainLookupEnd`) and TCP connection times to the extension. The `/ip` endpoint sets `Timing-Allow-Origin: *` unconditionally to ensure DNS timing is always available regardless of origin.
+
+## Worker CORS implementation
+
+The Cloudflare Worker applies CORS headers through the `corsHeaders` function, called on every response:
+
+```typescript worker/src/index.ts
+function corsHeaders(request: Request): HeadersInit {
+    const origin = request.headers.get('Origin') || '';
+    const allowed =
+        origin.startsWith('chrome-extension://') ||
+        origin.startsWith('moz-extension://') ||
+        origin === 'null'; // for local dev
+
+    return {
+        'Access-Control-Allow-Origin': allowed ? origin : '',
+        'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+        'Timing-Allow-Origin': allowed ? origin : '',
+    };
+}
+```
+
+When `allowed` is `false`, `Access-Control-Allow-Origin` is set to an empty string rather than omitted, which causes the browser to treat the response as CORS-blocked.
+
+## Express CORS implementation
+
+The Express server uses the `cors` middleware with a custom `origin` callback:
+
+- If there is no `Origin` header, the request is allowed (server-to-server).
+- If the origin starts with `chrome-extension://` or `moz-extension://`, it is allowed.
+- If the origin is in the `CORS_ORIGINS` list, it is allowed.
+- All other origins are rejected with `Error('Not allowed by CORS')`.
+
+<Note>
+  The Express server does not allow the `null` origin by default (unlike the worker). If you need `null` origin support for local development on the Express server, add `null` to the `CORS_ORIGINS` environment variable.
+</Note>

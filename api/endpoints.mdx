@@ -1,0 +1,228 @@
+---
+title: "Speed test API endpoints: ping, download, upload, health"
+description: "Reference for all MeterX API endpoints: GET /ping, HEAD /ping, GET /test-file/:size, POST /upload, GET /health, GET /ip — identical on worker and Express."
+---
+
+Both the Cloudflare Worker and the Express self-host server expose the same six endpoints. All endpoints include CORS support for `chrome-extension://` and `moz-extension://` origins so browser extensions can call them without additional configuration.
+
+## Endpoint summary
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/ping` | Latency measurement (text response) |
+| `HEAD` | `/ping` | Minimal latency probe (no body) |
+| `GET` | `/test-file/:filename` | Streaming binary download |
+| `POST` | `/upload` | Upload drain |
+| `GET` | `/health` | Server status and edge location |
+| `GET` | `/ip` | Connecting IP and protocol family |
+
+---
+
+## GET /ping
+
+Returns a plain-text `Pong!` response. Use this endpoint to measure round-trip latency when you need to read the response body. This endpoint takes no query parameters or path parameters.
+
+<ResponseField name="body" type="string">
+  Always `Pong!` with `Content-Type: text/plain`.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl https://meterx-speedtest.meterx-ajithakdev.workers.dev/ping
+```
+
+</CodeGroup>
+
+---
+
+## HEAD /ping
+
+Issues a `HEAD` request to `/ping`. The server responds with `200 OK` and an empty body, making it the lowest-overhead option for latency probes and loaded-ping bufferbloat measurement. This endpoint takes no query parameters or path parameters.
+
+**Rate limit:** 240 requests per 60 seconds on the Express server. The same route is served by the worker without an explicit per-route cap (Cloudflare platform limits apply).
+
+<ResponseField name="body" type="string">
+  Empty body. Status `200 OK`.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl -I https://meterx-speedtest.meterx-ajithakdev.workers.dev/ping
+```
+
+</CodeGroup>
+
+---
+
+## GET /test-file/:filename
+
+Streams a binary file of the requested size for download speed measurement. The response body is zeroed binary data (`application/octet-stream`). The worker streams data in 64 KB chunks using `ReadableStream` to avoid buffering the entire payload in memory.
+
+**Rate limit:** 120 requests per 60 seconds (Express).
+
+<ParamField path="filename" type="string" required>
+  File name in the format `{size}MB.bin`. Allowed sizes: `1`, `5`, `10`, `25`.
+
+  Examples: `1MB.bin`, `25MB.bin`
+</ParamField>
+
+<ResponseField name="Content-Type" type="string">
+  `application/octet-stream`
+</ResponseField>
+
+<ResponseField name="Content-Length" type="string">
+  Exact byte count of the file (e.g., `26214400` for 25 MB).
+</ResponseField>
+
+<ResponseField name="Cache-Control" type="string">
+  `no-store` — prevents caching so every request measures a fresh transfer.
+</ResponseField>
+
+**Error responses:**
+
+| Status | Condition |
+|--------|-----------|
+| `400` | Filename format does not match `{size}MB.bin` |
+| `400` | Requested size is not one of 1, 5, 10, or 25 |
+
+<CodeGroup>
+
+```bash curl
+curl https://meterx-speedtest.meterx-ajithakdev.workers.dev/test-file/25MB.bin -o /dev/null
+```
+
+</CodeGroup>
+
+---
+
+## POST /upload
+
+Accepts a binary upload body and discards it immediately (drain endpoint). This measures upload throughput without storing any data on the server.
+
+**Body limit:** 10 MB on the Express server. The Cloudflare Worker drains the stream chunk-by-chunk with no explicit cap beyond Cloudflare's platform limits.
+
+**Rate limit:** 120 requests per 60 seconds (Express).
+
+<ParamField path="Content-Type" type="string" required>
+  Must be `application/octet-stream`. Any other value returns `415 Unsupported Media Type`.
+</ParamField>
+
+<ParamField path="body" type="binary" required>
+  Raw binary payload. The server reads and discards all bytes.
+</ParamField>
+
+<ResponseField name="body" type="string">
+  `Upload received.` on success.
+</ResponseField>
+
+**Error responses:**
+
+| Status | Condition |
+|--------|-----------|
+| `415` | `Content-Type` is not `application/octet-stream` |
+
+<CodeGroup>
+
+```bash curl
+curl -X POST \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @/dev/urandom \
+  https://meterx-speedtest.meterx-ajithakdev.workers.dev/upload
+```
+
+</CodeGroup>
+
+<Note>
+  The curl example above reads from `/dev/urandom` and will run until interrupted. Add `--max-time 10` to limit the duration.
+</Note>
+
+---
+
+## GET /health
+
+Returns server status and, on the Cloudflare Worker, the IATA code of the edge location handling the request. No rate limit is applied to this endpoint.
+
+<ResponseField name="status" type="string" required>
+  `"ok"` or `"degraded"`.
+</ResponseField>
+
+<ResponseField name="server" type="string">
+  `"cloudflare-worker"` — present on the Cloudflare Worker only. The Express server does not include this field.
+</ResponseField>
+
+<ResponseField name="version" type="string">
+  Version string (e.g., `"2026.0.319-MR1.0"`). Present on the Express server only. Omitted on the worker.
+</ResponseField>
+
+<ResponseField name="edge" type="string">
+  IATA airport code of the Cloudflare PoP serving the request (e.g., `"BOM"` for Mumbai). Present on the worker only.
+</ResponseField>
+
+<ResponseField name="timestamp" type="string">
+  ISO 8601 timestamp of the response. Present on the worker only.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl https://meterx-speedtest.meterx-ajithakdev.workers.dev/health
+```
+
+</CodeGroup>
+
+```json Example response (worker)
+{
+  "status": "ok",
+  "server": "cloudflare-worker",
+  "edge": "BOM",
+  "timestamp": "2026-03-20T12:00:00.000Z"
+}
+```
+
+```json Example response (Express server)
+{
+  "status": "ok",
+  "version": "2026.0.319-MR1.0"
+}
+```
+
+---
+
+## GET /ip
+
+Reflects the connecting IP address and IP protocol family back to the caller. Used by the extension to detect IPv4 and IPv6 reachability. No PII is stored — the value is only returned to the caller in-band. This endpoint takes no query parameters.
+
+**Rate limit:** 240 requests per 60 seconds (Express, shared with the ping limiter).
+
+<ResponseField name="ip" type="string" required>
+  The connecting IP address as seen by the server (e.g., `"203.0.113.1"` or `"2001:db8::1"`).
+</ResponseField>
+
+<ResponseField name="family" type="string" required>
+  Protocol family: `"ipv4"`, `"ipv6"`, or `"unknown"`.
+</ResponseField>
+
+<ResponseField name="Cache-Control" type="string">
+  `no-store` — prevents caching.
+</ResponseField>
+
+<ResponseField name="Timing-Allow-Origin" type="string">
+  `*` — allows the browser's Resource Timing API to surface DNS lookup times to the extension.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl https://meterx-speedtest.meterx-ajithakdev.workers.dev/ip
+```
+
+</CodeGroup>
+
+```json Example response
+{
+  "ip": "203.0.113.1",
+  "family": "ipv4"
+}
+```

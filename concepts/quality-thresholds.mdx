@@ -1,0 +1,77 @@
+---
+title: "Quality thresholds and use-case requirements reference"
+description: "Complete reference for MeterX QUALITY_THRESHOLDS and USE_CASE_REQUIREMENTS constants — the exact Mbps, ms, and % values used to rate connection quality."
+---
+
+MeterX rates every completed test against two sets of constants defined in `@meterx/shared`: `QUALITY_THRESHOLDS` for the overall connection quality tier, and `USE_CASE_REQUIREMENTS` for per-application readiness. Both are exported as `as const` objects and used consistently across the extension — in the popup UI, badge coloring, quality scoring, and PDF report generation.
+
+<Note>
+All speed values are in Mbps, all latency values are in ms, and all packet loss values are in %.
+</Note>
+
+## QUALITY_THRESHOLDS
+
+A connection is assigned the highest tier whose **all three conditions** (download, upload, and ping) it satisfies. If none of the three tiers match, the connection is rated **Poor**.
+
+```typescript
+export const QUALITY_THRESHOLDS = {
+    excellent: { download: 100, upload: 20, ping: 30, jitter: 10, packetLoss: 0.5 },
+    good:      { download: 25,  upload: 5,  ping: 60, jitter: 20, packetLoss: 1   },
+    fair:      { download: 5,   upload: 1,  ping: 120, jitter: 40, packetLoss: 3  },
+} as const;
+```
+
+| Tier | Min download (Mbps) | Min upload (Mbps) | Max ping (ms) | Max jitter (ms) | Max packet loss (%) |
+|---|---|---|---|---|---|
+| Excellent | 100 | 20 | 30 | 10 | 0.5 |
+| Good | 25 | 5 | 60 | 20 | 1 |
+| Fair | 5 | 1 | 120 | 40 | 3 |
+| Poor | — | — | — | — | — |
+
+## USE_CASE_REQUIREMENTS
+
+Each use case defines a minimum acceptable connection profile. These requirements are used to score whether a connection is suitable for a given activity.
+
+```typescript
+export const USE_CASE_REQUIREMENTS = {
+    calls:     { minDownload: 1,  minUpload: 1,  maxPing: 150, maxJitter: 30, maxPacketLoss: 1 },
+    streaming: { minDownload: 5,  minUpload: 0,  maxPing: 200, maxJitter: 60, maxPacketLoss: 2 },
+    gaming:    { minDownload: 3,  minUpload: 1,  maxPing: 50,  maxJitter: 15, maxPacketLoss: 0.5 },
+    uploads:   { minDownload: 0,  minUpload: 5,  maxPing: 200, maxJitter: 60, maxPacketLoss: 2 },
+} as const;
+```
+
+| Use case | Min download (Mbps) | Min upload (Mbps) | Max ping (ms) | Max jitter (ms) | Max packet loss (%) |
+|---|---|---|---|---|---|
+| Calls | 1 | 1 | 150 | 30 | 1 |
+| Streaming | 5 | 0 | 200 | 60 | 2 |
+| Gaming | 3 | 1 | 50 | 15 | 0.5 |
+| Uploads | 0 | 5 | 200 | 60 | 2 |
+
+## Quality scoring logic
+
+The `getQuality()` function checks the measured download speed, upload speed, and ping against the tiers in order from best to worst — **Excellent → Good → Fair** — and returns the first tier all three thresholds satisfy. If none match, it returns `'poor'`.
+
+Jitter and packet loss are stored in `QUALITY_THRESHOLDS` but the primary gate used for the overall quality tier is the combination of download, upload, and ping. This means a connection with very low speeds but low latency may still be rated Poor if it falls below the Fair speed floor.
+
+## Use-case scoring logic
+
+The `scoreUseCases()` function evaluates each use case against the measured results using a three-tier score — **Good**, **Okay**, or **Poor** — distinct from the overall quality tiers:
+
+- **Good**: the connection meets all requirements for the use case (download ≥ min, upload ≥ min, ping ≤ max, jitter ≤ max, packet loss ≤ max)
+- **Okay**: the connection meets the speed requirements but exceeds the latency or packet loss thresholds by a moderate margin
+- **Poor**: one or more requirements are not met
+
+Each use case is evaluated independently — a connection can be Good for Streaming while being Poor for Gaming, because Gaming has a much stricter ping requirement (50 ms vs 200 ms).
+
+## Bufferbloat grading
+
+Bufferbloat is graded separately on an A–F scale based on the delta between loaded and idle ping. It is displayed alongside the quality rating in the UI and included in PDF reports, but **it does not affect the overall Excellent/Good/Fair/Poor quality score**.
+
+| Grade | Bufferbloat delta |
+|---|---|
+| A | ≤ 5 ms |
+| B | ≤ 30 ms |
+| C | ≤ 60 ms |
+| D | ≤ 200 ms |
+| F | > 200 ms |

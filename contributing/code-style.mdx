@@ -1,0 +1,97 @@
+---
+title: "MeterX code style, ESLint rules, and PR guidelines"
+description: "MeterX enforces TypeScript everywhere, strict ESLint rules, short focused functions, and no-any — follow these guidelines before opening a pull request."
+---
+
+MeterX is written entirely in TypeScript with strict ESLint rules enforced across all packages. The ESLint configuration in `eslint.config.js` applies separate rule sets for the extension (browser globals), the server (Node.js globals), build scripts, Markdown, and CSS. All contributions must pass lint, build, and tests before they can be merged.
+
+## TypeScript rules
+
+- **TypeScript everywhere** — no plain JavaScript files. All source files must use `.ts`.
+- **No `any`** — avoid `any` unless there is no practical alternative. When `any` is genuinely necessary, add a comment explaining why.
+- **Unused parameters** — prefix unused parameters with `_` (e.g., `_req`, `_sender`) to satisfy the `@typescript-eslint/no-unused-vars` rule configured with `argsIgnorePattern: "^_"`.
+
+## ESLint
+
+Run ESLint before every commit:
+
+```bash
+npm run lint
+```
+
+For issues that can be fixed automatically:
+
+```bash
+npm run lint:fix
+```
+
+The ESLint configuration lives in `eslint.config.js` at the repo root. It uses `typescript-eslint` for TypeScript-aware rules and applies `@typescript-eslint/no-unused-vars` as a warning in both the extension and server packages.
+
+<Warning>
+Do not disable ESLint rules inline with `// eslint-disable` comments unless absolutely necessary. If you believe a rule is wrong for a specific case, discuss it in your PR description.
+</Warning>
+
+## Function style
+
+- Keep functions **short and focused** — each function should do one thing.
+- **Throw errors; don't return sentinel values.** If a function fails, throw an `Error` with a descriptive message rather than returning `null`, `-1`, or a status string.
+- Prefer `async/await` over `.then()` chains for async operations.
+
+## Error handling
+
+- Always wrap async operations that can fail in `try/catch`.
+- Silent failures are acceptable **only** for non-fatal operations where failure genuinely doesn't matter. When using a silent catch, include a comment explaining why (e.g., `/* Popup might be closed */`).
+
+```typescript
+async function sendProgress(data: TestProgress): Promise<void> {
+    try {
+        await chrome.runtime.sendMessage({ action: "testProgress", data });
+    } catch { /* Popup might be closed */ }
+}
+```
+
+- Fatal errors should propagate or be explicitly reported via `sendError()` — never swallowed silently.
+
+## Naming conventions
+
+- Async functions use `async/await`, not `.then()` chains where possible
+- Test files are suffixed `.test.ts` (e.g., `app.test.ts`)
+- Constants are `SCREAMING_SNAKE_CASE`
+- Interfaces use `PascalCase`
+
+## Testing
+
+MeterX uses **Vitest** and **supertest** for server tests. Run the full test suite before submitting a PR:
+
+```bash
+npm test
+```
+
+To run only the server package tests:
+
+```bash
+npm -w @meterx/server run test
+```
+
+<Tip>
+Write tests for any new server endpoints or utility functions. The server package's `app.test.ts` covers all API routes — extend it when adding new routes.
+</Tip>
+
+## Pull request checklist
+
+Before opening a PR, confirm all of the following:
+
+- `npm run lint` passes with no errors
+- `npm run build` succeeds for all packages
+- `npm test` passes
+- Your PR description explains **what changed and why**
+- One approval from a maintainer is required to merge
+
+## Reporting bugs
+
+Open a GitHub issue and include:
+
+- Browser name and version
+- Steps to reproduce the problem
+- Expected behavior vs. actual behavior
+- Any relevant errors from the browser console (`F12` → Console tab)

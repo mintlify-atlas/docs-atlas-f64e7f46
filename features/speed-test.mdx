@@ -1,0 +1,102 @@
+---
+title: "Speed test mechanics: how MeterX measures your connection"
+description: "MeterX uses multi-stream, duration-based measurement to accurately report download speed, upload speed, ping, jitter, packet loss, and bufferbloat."
+---
+
+MeterX runs a structured sequence of active measurements against a speed-test server to report download speed, upload speed, ping, jitter, packet loss, and bufferbloat. The approach mirrors the M-Lab and Ookla methodology: multiple parallel TCP streams saturate the link for a fixed window, and a windowed byte-count calculation produces a steady-state throughput figure that trims noisy ramp-up and tail periods.
+
+## Download measurement
+
+MeterX opens **4 parallel streams** (`PARALLEL_DOWNLOAD_STREAMS = 4`) and fetches 25 MB binary chunks (`DOWNLOAD_CHUNK_MB = 25`) from `/test-file/25MB.bin` on each stream. Streams loop continuously until the 8-second measurement window closes (`MEASURE_DURATION_MS = 8000`).
+
+Rather than dividing total bytes by total time, MeterX uses a **windowed speed calculation**:
+
+1. Every chunk of data received is timestamped and accumulated into a byte-sample array.
+2. The first 1.2 seconds are discarded (`RAMP_UP_TRIM_MS = 1200`) to skip the TCP slow-start ramp.
+3. The final 0.5 seconds are discarded (`TAIL_TRIM_MS = 500`) to avoid skew from partially received chunks.
+4. Speed (Mbps) is computed as `(bytes_in_window × 8) / window_duration_seconds / 1 048 576`.
+
+Live speed updates are pushed to the popup every 250 ms during the test.
+
+<Note>
+Before downloading starts, MeterX sends a HEAD request to `/ping` to pre-establish the TCP and TLS connection. This warm-up prevents connection setup latency from inflating the ramp-up period.
+</Note>
+
+## Upload measurement
+
+Upload uses **3 parallel streams** (`PARALLEL_UPLOAD_STREAMS = 3`). Each stream posts a 5 MB binary payload (`UPLOAD_CHUNK_MB = 5`) to `/upload` and loops for the same 8-second window.
+
+Because the browser Fetch API in Manifest V3 service workers does not expose upload progress events, bytes are credited at POST completion rather than in real time. The same windowed calculation (ramp-up and tail trim) is applied to the completion timestamps.
+
+A HEAD `/ping` warm-up runs before upload begins, just as it does before download.
+
+## Ping and jitter
+
+After upload completes, MeterX sends **5 sequential HEAD requests** to `/ping` (`PING_COUNT = 5`) with 200 ms of spacing between probes.
+
+| Metric | Calculation |
+|---|---|
+| **Ping** | Arithmetic mean of all successful round-trip times |
+| **Jitter** | Mean absolute deviation between consecutive samples: `Σ|t[i+1] − t[i]| / (n−1)` |
+| **Packet loss** | `(failed_probes / PING_COUNT) × 100` |
+
+Each probe has a 5-second timeout (`FETCH_PING_TIMEOUT = 5000`). If all 5 probes fail, the test reports 100% packet loss and stops.
+
+<Note>
+MeterX waits 1 second after upload finishes before starting ping probes. This buffer gives router queues time to drain so that residual bufferbloat from the upload phase does not inflate the idle ping baseline.
+</Note>
+
+## Bufferbloat
+
+Bufferbloat measures how much latency increases under load. While the download phase is running, MeterX fires a separate **loaded-ping probe** in parallel — a HEAD `/ping` request every 300 ms (`LOADED_PING_INTERVAL_MS = 300`).
+
+After download finishes:
+
+1. The loaded-ping samples are sorted and the **median** is taken.
+2. The idle ping (measured in the ping phase) is subtracted: `delta = max(0, loaded_median − idle_ping)`.
+3. The delta is converted to a letter grade:
+
+| Grade | Delta |
+|---|---|
+| A | ≤ 5 ms |
+| B | ≤ 30 ms |
+| C | ≤ 60 ms |
+| D | ≤ 200 ms |
+| F | > 200 ms |
+
+A grade of A means your connection adds very little latency under load. Grade F means heavy queuing delay — video calls and gaming will suffer when the link is saturated.
+
+## DNS lookup time
+
+MeterX reads `domainLookupEnd − domainLookupStart` from the browser's **Resource Timing API** (`PerformanceResourceTiming`) by scanning recent resource entries for requests to the configured server. If the server does not return a `Timing-Allow-Origin` header, the browser zeroes out these fields and MeterX omits the DNS figure rather than reporting zero.
+
+## IPv4/IPv6 detection
+
+Early in the test, MeterX sends a GET request to `/ip`. The server responds with a JSON body containing a `family` field (`"ipv4"` or `"ipv6"`), which MeterX records as `ipv4Ok` or `ipv6Ok` on the result. This detection runs non-fatally in the background and does not block the main test sequence.
+
+## Cancellation
+
+The test can be cancelled at any time. Clicking the Cancel button sends a `cancelTest` message to the background service worker, which calls `AbortController.abort()`. All in-flight fetch streams are immediately terminated and the test clears its running state.
+
+## Test sequence summary
+
+<Steps>
+  <Step title="Warm up">
+    HEAD `/ping` pre-establishes TCP/TLS before timing begins.
+  </Step>
+  <Step title="Download (8 s)">
+    4 parallel streams fetch 25 MB chunks. Loaded-ping probe runs in parallel at 300 ms intervals.
+  </Step>
+  <Step title="Upload (8 s)">
+    3 parallel streams POST 5 MB payloads. Warm-up HEAD runs first.
+  </Step>
+  <Step title="Buffer drain">
+    1-second pause for router queues to empty.
+  </Step>
+  <Step title="Ping and jitter">
+    5 sequential HEAD probes, 200 ms apart. Packet loss and jitter calculated from results.
+  </Step>
+  <Step title="Post-processing">
+    Bufferbloat delta computed, DNS timing extracted, IPv4/IPv6 status recorded, extension badge updated.
+  </Step>
+</Steps>

@@ -1,0 +1,56 @@
+---
+title: "Rate limits for the MeterX Express self-host server"
+description: "The MeterX Express server enforces per-route rate limits to prevent abuse — ping at 240/min, download and upload at 120/min, with standard RateLimit headers."
+---
+
+Rate limits apply to the **Express self-host server** only. When using the hosted Cloudflare Worker (`meterx-speedtest.meterx-ajithakdev.workers.dev`), rate limiting is handled at the platform level by Cloudflare. Configure it in the Cloudflare dashboard if you deploy your own worker.
+
+## Rate limit table
+
+| Endpoint | Limit | Window |
+|----------|-------|--------|
+| `GET /ping`, `HEAD /ping` | 240 requests | 60 seconds |
+| `GET /test-file/:filename` | 120 requests | 60 seconds |
+| `POST /upload` | 120 requests | 60 seconds |
+| `GET /health` | None | — |
+| `GET /ip` | 240 requests | 60 seconds |
+
+## Why ping and IP have a higher limit
+
+The ping route is used both for idle latency probes and for **loaded-ping bufferbloat measurement** — a technique that sends concurrent ping requests while a download or upload is in progress to measure how much latency increases under load. Multi-stream tests can emit 8–16 ping requests within an 8-second window, so 240 requests per minute provides enough headroom for concurrent streams without triggering rate limiting under normal test conditions.
+
+The `/ip` endpoint shares the same limiter as `/ping` because it is probed once per test (for IPv4/IPv6 detection) and has a similarly low per-request cost.
+
+## Response headers
+
+The Express server uses `express-rate-limit` with `standardHeaders: true` and `legacyHeaders: false`. Every response from a rate-limited route includes the following headers:
+
+| Header | Description |
+|--------|-------------|
+| `RateLimit-Limit` | Maximum requests allowed in the window |
+| `RateLimit-Remaining` | Requests remaining in the current window |
+| `RateLimit-Reset` | Unix timestamp when the window resets |
+
+Legacy `X-RateLimit-*` headers are **not** sent.
+
+## Rate limit exceeded
+
+When a client exceeds the limit, the server responds with `429 Too Many Requests` and a plain-text body:
+
+| Route | Response body |
+|-------|---------------|
+| `GET /ping`, `HEAD /ping` | `Too many ping requests.` |
+| `GET /test-file/:filename` | `Too many download requests.` |
+| `POST /upload` | `Too many upload requests.` |
+
+## Trust proxy
+
+The Express server sets `trust proxy: 1`, which means it reads the real client IP from the `X-Forwarded-For` header when running behind a reverse proxy (such as Render, Cloudflare, or nginx). Rate limiting is applied per real client IP, not per proxy IP.
+
+<Warning>
+  If you deploy the Express server without a reverse proxy and set `trust proxy` to a value greater than your actual proxy depth, spoofed `X-Forwarded-For` headers could allow a client to bypass rate limits. Ensure your proxy configuration matches the `trust proxy` setting.
+</Warning>
+
+<Note>
+  For the Cloudflare Worker deployment, rate limiting is managed by Cloudflare at the platform level. Configure rate limiting rules in the Cloudflare dashboard under **Security → WAF → Rate limiting rules** if you need custom limits for your worker.
+</Note>

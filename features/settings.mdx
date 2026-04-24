@@ -1,0 +1,87 @@
+---
+title: "Configure MeterX: server URL, schedule, and notifications"
+description: "Use the MeterX settings page to switch between Cloudflare Edge and a custom server, configure automated test schedules, and enable quality-drop alerts."
+---
+
+The MeterX settings page controls which server tests run against, how often tests run automatically, and whether you receive notifications when quality drops. Open it by clicking the gear icon in the popup header, or by right-clicking the extension icon and choosing **Options**.
+
+Settings are persisted in `chrome.storage.sync`, so they follow you across Chrome profiles on the same Google account.
+
+## Server configuration
+
+MeterX supports two server modes:
+
+<AccordionGroup>
+  <Accordion title="Cloudflare Edge (default)">
+    The default server is `https://meterx-speedtest.meterx-ajithakdev.workers.dev`, a Cloudflare Worker that auto-routes each request to the nearest point of presence (PoP). The settings page detects and displays the IATA code and city name of the PoP your requests are hitting (for example, `SIN — Singapore`).
+
+    No configuration is needed to use this option. Select **Cloudflare Edge** and click **Save**.
+  </Accordion>
+
+  <Accordion title="Custom server">
+    Select **Custom server** and enter the URL of your own MeterX server instance. Custom servers must use HTTPS, with one exception:
+
+    <Warning>
+    Plain `http://` is only permitted for `localhost`, `127.0.0.1`, and `*.local` hostnames. Any other host requires `https://`. Attempting to save a plain HTTP URL for a remote host will produce a validation error.
+    </Warning>
+
+    When you save a custom URL, MeterX requests host permissions for that origin at save time using `chrome.permissions.request`. If you deny the permission prompt, the URL is not saved.
+  </Accordion>
+</AccordionGroup>
+
+### Connection test
+
+The **Test connection** button (available in custom server mode) sends a request to `/health` on the configured URL and reports the round-trip time and edge location. Use this to verify a custom server is reachable before saving.
+
+The settings page also runs an automatic connection check on load, shown in the status card at the top of the page.
+
+## ISP plan (optional)
+
+Enter your subscribed download and upload speeds (in Mbps) and your provider name. This information is stored locally and used in PDF reports to compare your measured speeds against your plan.
+
+| Field | Description |
+|---|---|
+| **Download (Mbps)** | Your plan's advertised download speed |
+| **Upload (Mbps)** | Your plan's advertised upload speed |
+| **Provider name** | Your ISP's name (optional, appears in reports) |
+
+Click **Clear** to remove ISP plan data.
+
+## Scheduled tests
+
+MeterX can run speed tests automatically in the background using `chrome.alarms`. Choose an interval:
+
+| Option | Interval |
+|---|---|
+| Off | No automatic tests |
+| 15 min | Every 15 minutes |
+| 30 min | Every 30 minutes |
+| 1 hr | Every hour |
+| 2 hr | Every 2 hours |
+| 4 hr | Every 4 hours |
+
+Results from scheduled tests are saved to [local history](/features/history) automatically. The alarm is registered with Chrome's alarm system so it persists across browser restarts.
+
+<Tip>
+Scheduled tests run silently in the background without opening the popup. Use a longer interval (1 hr or more) if you want trend data without frequent interruptions.
+</Tip>
+
+## Quality-drop notifications
+
+Enable **Notify me when quality drops** to receive a browser notification when a scheduled test produces a **Poor** quality result. Notifications are sent through `chrome.notifications` and display the measured download speed and ping.
+
+This setting has no effect when scheduled tests are disabled.
+
+<Note>
+Quality-drop notifications only fire for scheduled (automatic) tests. Manual tests run from the popup do not trigger notifications regardless of the result.
+</Note>
+
+## Saving settings
+
+Click **Save** to apply all settings. The button briefly shows "Saved" as confirmation. Saving:
+
+1. Writes the server URL (or removes it to restore the default) to `chrome.storage.sync`.
+2. Writes the ISP plan to `chrome.storage.sync` under key `ispPlan` (or removes it if both speed fields are empty).
+3. Writes the schedule interval and notification preference to `chrome.storage.sync`.
+4. Sends a `rescheduleTests` message to the background service worker to immediately apply the new alarm schedule.
+5. Re-runs the connection check against the (possibly new) server URL.

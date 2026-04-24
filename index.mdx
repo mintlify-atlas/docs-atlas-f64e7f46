@@ -1,97 +1,68 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "MeterX: open-source internet speed test extension"
+description: "MeterX measures download, upload, ping, jitter, and packet loss from your toolbar — powered by Cloudflare's edge network, no accounts or tracking required."
 ---
 
-## Setting up
+MeterX is a free, open-source browser extension that runs a full internet speed test right from your toolbar. It measures download speed, upload speed, ping, jitter, packet loss, and bufferbloat using Cloudflare's edge network at 300+ global locations — no accounts, no tracking, and all results stored locally in your browser.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Install MeterX" icon="puzzle-piece" href="/installation">
+    Load the extension from source in Chrome or Edge in under two minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Run your first test" icon="gauge-high" href="/quickstart">
+    Start measuring download, upload, ping, jitter, and packet loss immediately
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Self-host the server" icon="server" href="/self-hosting/overview">
+    Deploy the Cloudflare Worker or Express server on your own infrastructure
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API reference" icon="code" href="/api/endpoints">
+    Explore all speed test endpoints, request formats, and response schemas
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What MeterX measures
 
-Everything you need to create world-class documentation.
+MeterX runs a complete network diagnostic every time you click the extension icon. Each test covers:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+- **Download speed** — 4 parallel streams over an 8-second window, trimming TCP ramp-up for accuracy
+- **Upload speed** — 3 parallel streams, same windowed methodology
+- **Ping and jitter** — 5 HEAD request probes to the nearest edge location
+- **Packet loss** — percentage of failed ping probes
+- **Bufferbloat** — loaded-ping delta graded A through F
+- **DNS lookup time** — extracted from the browser's Resource Timing API
+- **IPv4/IPv6 reachability** — detected via the `/ip` endpoint
 
-## Need inspiration?
+<CardGroup cols={2}>
+  <Card title="Speed test mechanics" icon="chart-line" href="/features/speed-test">
+    How download, upload, and latency measurements work
+  </Card>
+  <Card title="Quality ratings" icon="star" href="/features/quality-ratings">
+    Excellent, Good, Fair, and Poor thresholds explained
+  </Card>
+  <Card title="Test history" icon="clock-rotate-left" href="/features/history">
+    Browse and export your last 200 speed test results
+  </Card>
+  <Card title="PDF health report" icon="file-pdf" href="/features/pdf-export">
+    Generate a full network health report to share or archive
+  </Card>
+</CardGroup>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+## Architecture at a glance
+
+MeterX is a monorepo with three packages that work together:
+
+<Steps>
+  <Step title="Browser extension">
+    The extension runs in Chrome or Edge as a Manifest V3 service worker. It orchestrates the test, displays results in the popup or side panel, and stores history locally in `chrome.storage.local`.
+  </Step>
+  <Step title="Cloudflare Worker (default)">
+    The primary backend runs as a serverless Cloudflare Worker at 300+ edge locations worldwide. Zero cold starts and approximately 5ms latency to the nearest point of presence.
+  </Step>
+  <Step title="Express server (self-host fallback)">
+    An optional Express.js server you can run on your own hardware for LAN testing or private deployments, exposing the same API surface as the worker.
+  </Step>
+</Steps>
+
+<Note>
+  MeterX collects zero personal data. All test results stay in your browser. Network requests go only to the configured test server — either the default Cloudflare Worker or your own self-hosted instance.
+</Note>

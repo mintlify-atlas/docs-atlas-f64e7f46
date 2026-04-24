@@ -1,0 +1,45 @@
+---
+title: "Self-host MeterX: Cloudflare Worker or Express server"
+description: "MeterX offers two backends with the same API: a Cloudflare Worker at 300+ global edge locations and a self-hostable Express.js server for LAN or private use."
+---
+
+MeterX ships two server implementations that expose an identical API surface: a Cloudflare Worker that runs at Cloudflare's global edge network, and a self-hostable Express.js server for LAN testing or private network deployments. The browser extension can point to either without any changes to how tests are run.
+
+## Comparing the two options
+
+|  | Cloudflare Worker | Express server |
+|---|---|---|
+| Deployment | Cloudflare network (300+ PoPs) | Your own hardware or hosting |
+| Cold starts | None | Node.js startup |
+| Edge location | Auto-routed to nearest PoP | Single location |
+| Self-hostable | Yes (Wrangler deploy) | Yes |
+| Best for | Global performance | LAN testing, private networks |
+
+## Default configuration
+
+Out of the box, the extension connects to the public Cloudflare Worker at:
+
+```
+https://meterx-speedtest.meterx-ajithakdev.workers.dev
+```
+
+No setup is required to use this endpoint. It is available immediately after installing the extension.
+
+## Changing the server URL
+
+Open the MeterX Settings page and enter your server address in the **Custom Server URL** field. After saving, all subsequent tests will route to that server.
+
+<Note>
+Custom server URLs require a host permission grant. The extension will prompt you to approve the new origin the first time you save a custom URL.
+</Note>
+
+## Choose a deployment guide
+
+<CardGroup cols={2}>
+  <Card title="Cloudflare Worker" icon="cloud" href="/self-hosting/cloudflare-worker">
+    Deploy to Cloudflare's edge network in minutes using Wrangler. Zero cold starts, 300+ global PoPs.
+  </Card>
+  <Card title="Express server" icon="server" href="/self-hosting/express-server">
+    Run the Node.js Express server on your own hardware for LAN testing or private network deployments.
+  </Card>
+</CardGroup>

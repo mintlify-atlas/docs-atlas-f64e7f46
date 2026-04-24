@@ -1,0 +1,101 @@
+---
+title: "Set up and run the MeterX monorepo locally"
+description: "Clone the MeterX monorepo, install dependencies, build all packages, and run the extension, worker, and Express server locally for development."
+---
+
+MeterX uses npm workspaces: a single `npm install` at the repo root installs dependencies for all packages — extension, worker, server, and shared. You do not need to run installs inside individual package directories.
+
+## Prerequisites
+
+- **Node.js** — latest LTS release
+- **npm** — bundled with Node.js
+- **Chrome or Edge** — for loading the extension in developer mode
+- **Wrangler CLI** — optional; only needed if you are working on the Cloudflare Worker package
+
+## Initial setup
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/ajithakdev/meterx-server.git && cd meterx-server
+    ```
+  </Step>
+  <Step title="Install all workspace dependencies">
+    ```bash
+    npm install
+    ```
+    This installs dependencies for all packages in a single step.
+  </Step>
+  <Step title="Build all packages">
+    ```bash
+    npm run build
+    ```
+    Runs esbuild for the extension and server packages. Output is written to each package's `dist/` directory.
+  </Step>
+  <Step title="Load the extension in your browser">
+    1. Open `chrome://extensions` (or `edge://extensions`)
+    2. Enable **Developer mode**
+    3. Click **Load unpacked**
+    4. Select `packages/extension/dist/`
+
+    The MeterX icon will appear in your toolbar.
+  </Step>
+</Steps>
+
+## Running the worker locally
+
+```bash
+cd packages/worker
+npx wrangler dev
+```
+
+This starts a local Cloudflare Worker on `http://localhost:8787`. To point the extension at it, open the MeterX settings page and update the server URL to `http://localhost:8787`.
+
+## Running the Express server locally
+
+```bash
+npm start
+```
+
+Starts the self-hosted Express.js server. This is the recommended approach for LAN testing or when you want a simple backend without a Wrangler setup.
+
+## Running tests
+
+```bash
+npm test                              # Run all workspace tests
+npm -w @meterx/server run test       # Server tests only
+```
+
+The server package has 8 Vitest + supertest tests covering all API endpoints.
+
+## After code changes
+
+After editing any source file, rebuild before testing in the browser:
+
+```bash
+npm run build
+```
+
+Then go to `chrome://extensions` and click **Reload** on the MeterX card.
+
+## All dev commands
+
+| Command | What it does |
+|---|---|
+| `npm install` | Install all workspace deps |
+| `npm run build` | Build all packages |
+| `npm start` | Run self-host server |
+| `npm test` | Run all tests |
+| `npm run lint` | ESLint check |
+| `npm run lint:fix` | Auto-fix lint issues |
+| `npm -w @meterx/server run test` | Run server tests only |
+| `cd packages/worker && npx wrangler dev` | Run worker locally |
+| `cd packages/worker && npx wrangler deploy` | Deploy worker to Cloudflare |
+
+## Pull request process
+
+1. Fork the repository and create a branch from `main`
+2. Make your changes
+3. Run `npm run lint && npm run build && npm test` — all must pass
+4. Open a pull request with a clear description of what changed and why
+5. One approval is required to merge

@@ -1,0 +1,113 @@
+---
+title: "How MeterX calculates speed, latency, and bufferbloat"
+description: "MeterX uses windowed, multi-stream measurement aligned with M-Lab and Ookla approaches — trimming TCP ramp-up and tail to report steady-state throughput."
+---
+
+MeterX uses duration-based, multi-stream measurement to report steady-state throughput rather than peak burst speed. Each test phase runs for a fixed window (`MEASURE_DURATION_MS = 8000 ms`), sampling cumulative bytes throughout. A windowed algorithm then trims the TCP ramp-up period and any trailing partial chunks before computing a final Mbps figure. This approach is aligned with the methodology used by M-Lab's NDT7 and Ookla's Speedtest.
+
+## Why multi-stream matters
+
+A single TCP stream is limited by its congestion window. On high-bandwidth, high-latency links, a single stream can't transfer data fast enough to saturate the connection — the window fills before the ACKs return. MeterX uses **4 parallel download streams** and **3 parallel upload streams** to work around this, allowing saturation of typical home connections up to approximately 1 Gbps.
+
+Each stream loops independently: when one stream finishes a chunk, it immediately starts the next, so the aggregate transfer rate stays near the link's ceiling for the full measurement window.
+
+## Windowed speed calculation
+
+Rather than dividing total bytes by elapsed time — which is heavily skewed by TCP slow-start — MeterX accumulates timestamped `ByteSample` records every ~250 ms and applies a windowed calculation:
+
+- **Ramp-up trim**: the first `RAMP_UP_TRIM_MS = 1200 ms` of samples are excluded, dropping the TCP slow-start phase
+- **Tail trim**: the last `TAIL_TRIM_MS = 500 ms` are excluded to avoid partial-chunk skew at the end of the window
+- **Usable window**: `[1200 ms, MEASURE_DURATION_MS − 500 ms]` = `[1200 ms, 7500 ms]`
+
+The final speed is computed over this usable window using the `speedFromWindow` function.
+
+## The `speedFromWindow` algorithm
+
+```typescript
+function speedFromWindow(samples: ByteSample[], startMs: number, endMs: number): number {
+    const durS = (endMs - startMs) / 1000;
+    if (durS <= 0) return 0;
+    const delta = bytesAtTime(samples, endMs) - bytesAtTime(samples, startMs);
+    return (delta * 8 / durS) / (1024 * 1024);
+}
+```
+
+`bytesAtTime` performs **linear interpolation** between adjacent samples to estimate cumulative bytes at an arbitrary point in time. Given two bracketing samples `a` and `b`:
+
+```typescript
+const ratio = (tTarget - a.t) / (b.t - a.t || 1);
+return a.bytes + (b.bytes - a.bytes) * ratio;
+```
+
+The final Mbps formula is:
+
+```
+Mbps = (deltaBytes × 8 / durationSeconds) / (1024 × 1024)
+```
+
+If the usable window is shorter than the ramp-up trim (i.e., the test ended very early), MeterX falls back to a naive total-bytes-over-elapsed-time calculation rather than returning zero.
+
+## Bufferbloat measurement
+
+Bufferbloat — the increase in latency caused by an overfull router buffer under load — is measured by comparing latency observed *during* the download to the idle ping measured afterward.
+
+**During download**, a loaded-ping probe fires `HEAD /ping` every `LOADED_PING_INTERVAL_MS = 300 ms` on a background loop. Individual probe failures are silently skipped; only successful responses are recorded.
+
+**After the test**, the median of the loaded-ping samples is compared to the idle ping:
+
+```
+bufferbloatDelta = max(0, loadedMedian − idlePing)
+```
+
+The delta is graded:
+
+| Grade | Delta |
+|---|---|
+| A | ≤ 5 ms |
+| B | ≤ 30 ms |
+| C | ≤ 60 ms |
+| D | ≤ 200 ms |
+| F | > 200 ms |
+
+<Note>
+Bufferbloat grade is reported separately from the overall connection quality rating (Excellent/Good/Fair/Poor) and does not affect it.
+</Note>
+
+## Ping methodology
+
+Ping is measured with 5 sequential `HEAD /ping` probes spaced 200 ms apart, using `fetchWithTimeout` with a 5-second deadline per probe:
+
+- **Ping**: arithmetic mean of successful latency samples (ms)
+- **Jitter**: mean absolute deviation between consecutive samples — `Σ|latency[i+1] − latency[i]| / (n − 1)`
+- **Packet loss**: `failedProbes / PING_COUNT × 100%`
+
+If all 5 probes fail, the entire test is aborted with a 100% packet loss error.
+
+A 1-second settling delay is inserted between the upload phase and the ping phase to allow router buffers to drain, preventing inflated ping readings from post-upload queue buildup.
+
+## Hard deadline
+
+Both download and upload use `Promise.race` against a hard deadline to prevent a stalled stream from hanging the test indefinitely:
+
+```typescript
+const hardDeadline = new Promise<void>(resolve =>
+    setTimeout(resolve, MEASURE_DURATION_MS + 2000)
+);
+await Promise.race([Promise.all(streams), hardDeadline]);
+```
+
+This gives streams up to `MEASURE_DURATION_MS + 2000 ms` (10 seconds) before the test is forced to proceed.
+
+## Connection warm-up
+
+Before each measurement phase, MeterX sends a `HEAD /ping` request to pre-establish the TCP and TLS connection. This prevents the first download or upload chunk from being penalized by connection setup time:
+
+```typescript
+await fetchWithTimeout(
+    `${baseUrl}/ping?warmup=${Date.now()}`,
+    { method: 'HEAD', cache: 'no-store' },
+    5000
+);
+```
+
+Warm-up failures are non-fatal — if the warm-up ping times out, the test continues regardless.

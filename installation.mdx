@@ -1,0 +1,74 @@
+---
+title: "Install MeterX from source in Chrome or Edge browser"
+description: "Clone and build MeterX from source, then load it as an unpacked extension in Chrome or Edge developer mode. No Chrome Web Store install required."
+---
+
+This page walks you through cloning the MeterX repository, building all packages from source, and loading the unpacked extension into Chrome or Edge. MeterX is not currently distributed through the Chrome Web Store, so building from source is the only installation method.
+
+## Prerequisites
+
+- **Node.js** — version 18 or later (the workspace uses ES modules)
+- **npm** — included with Node.js
+- **Chrome or Edge** — any recent version with developer mode support
+
+## Installation
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/ajithakdev/meterx-server.git
+    cd meterx-server
+    ```
+  </Step>
+
+  <Step title="Install dependencies">
+    Install all workspace dependencies across the three packages (extension, worker, server) in one command:
+
+    ```bash
+    npm install
+    ```
+  </Step>
+
+  <Step title="Build all packages">
+    ```bash
+    npm run build
+    ```
+
+    This runs the build script in every workspace package. The compiled extension output lands in `packages/extension/dist/`.
+  </Step>
+
+  <Step title="Load the unpacked extension">
+    1. Open **chrome://extensions** in Chrome, or **edge://extensions** in Edge.
+    2. Enable **Developer mode** using the toggle in the top-right corner.
+    3. Click **Load unpacked**.
+    4. Navigate to and select the `packages/extension/dist/` directory.
+
+    The MeterX icon appears in your browser toolbar once the extension loads successfully.
+  </Step>
+</Steps>
+
+## After making code changes
+
+After editing any source file, rebuild and reload:
+
+```bash
+npm run build
+```
+
+Then return to the extensions page (`chrome://extensions` or `edge://extensions`) and click the reload icon on the MeterX card. The browser picks up the updated `dist/` files immediately.
+
+## Running the self-host server locally (optional)
+
+If you want to test against your own server instead of the default Cloudflare Worker, start the Express.js server:
+
+```bash
+npm start
+```
+
+The server starts on `http://localhost:3000` by default. Open the MeterX options page and set the custom server URL to point to it.
+
+<Note>
+  The self-host server exposes the same API as the Cloudflare Worker: `/ping`, `/test-file/:size`, `/upload`, and `/health`. Switching between them requires only a URL change in the extension settings.
+</Note>
+
+For full server deployment options, including Cloudflare Worker deployment with Wrangler, see [Self-hosting overview](/self-hosting/overview).

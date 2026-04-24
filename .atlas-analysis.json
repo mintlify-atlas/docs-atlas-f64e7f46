@@ -1,0 +1,101 @@
+{
+  "projectType": "saas",
+  "projectName": "MeterX",
+  "projectDescription": "Open-source browser extension that measures internet speed — download, upload, ping, jitter, and packet loss — powered by a Cloudflare edge network with a self-hostable Express fallback.",
+  "theme": "luma",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Extension Features",
+            "pages": [
+              "features/speed-test",
+              "features/quality-ratings",
+              "features/history",
+              "features/pdf-export",
+              "features/settings"
+            ]
+          },
+          {
+            "group": "How It Works",
+            "pages": [
+              "concepts/architecture",
+              "concepts/measurement-methodology",
+              "concepts/quality-thresholds"
+            ]
+          },
+          {
+            "group": "Contributing",
+            "pages": [
+              "contributing/development-setup",
+              "contributing/code-style"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Self-Hosting",
+        "groups": [
+          {
+            "group": "Server Options",
+            "pages": [
+              "self-hosting/overview",
+              "self-hosting/cloudflare-worker",
+              "self-hosting/express-server"
+            ]
+          },
+          {
+            "group": "API Reference",
+            "pages": [
+              "api/endpoints",
+              "api/rate-limits",
+              "api/cors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Multi-stream download and upload speed measurement (4 parallel streams, 8s window)",
+    "Ping, jitter, and packet loss via HEAD /ping probes",
+    "Bufferbloat grading (A-F) using loaded-ping delta measurement",
+    "Use-case readiness labels: Calls, Streaming, Gaming, Uploads",
+    "Connection quality badge on extension icon (Excellent/Good/Fair/Poor)",
+    "Test history: 7 displayed, 200 stored locally in chrome.storage.local",
+    "PDF health report export generated entirely in-browser (html2canvas + jsPDF)",
+    "Cloudflare Worker backend at 300+ global edge locations (zero cold starts)",
+    "Self-hostable Express.js fallback server for LAN or private deployments",
+    "Configurable server URL with custom URL support and host permission request",
+    "Scheduled background tests with quality-drop notifications",
+    "IPv4/IPv6 reachability detection via /ip endpoint",
+    "DNS lookup time measurement via Resource Timing API",
+    "No tracking, no accounts — all results stored locally in the browser"
+  ],
+  "publicApiSurface": [
+    "GET /ping — latency measurement",
+    "HEAD /ping — minimal latency probe",
+    "GET /test-file/:size MB.bin — streaming download test (1, 5, 10, 25 MB)",
+    "POST /upload — upload drain endpoint (application/octet-stream)",
+    "GET /health — server health check with edge location",
+    "GET /ip — connecting IP address and family (ipv4/ipv6) detection",
+    "Quality type: 'excellent' | 'good' | 'fair' | 'poor'",
+    "TestResults interface — downloadSpeed, uploadSpeed, ping, jitter, packetLoss, bufferbloatGrade, dnsLookupMs, ipv4Ok, ipv6Ok",
+    "HealthResponse interface — status, server, version, edge, timestamp",
+    "QUALITY_THRESHOLDS constants — thresholds for excellent/good/fair ratings",
+    "USE_CASE_REQUIREMENTS constants — min/max values for calls, streaming, gaming, uploads"
+  ]
+}

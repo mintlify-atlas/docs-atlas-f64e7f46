@@ -1,0 +1,121 @@
+---
+title: "Deploy the MeterX speed test to Cloudflare Workers"
+description: "Deploy the MeterX speed test backend to Cloudflare Workers using Wrangler — runs at 300+ global edge locations with zero cold starts and no server management."
+---
+
+The Cloudflare Worker is the primary MeterX backend. It runs at Cloudflare's global edge network across 300+ points of presence, with zero cold starts and approximately 5ms latency to the nearest PoP. The worker handles download streaming, upload draining, latency measurement, and health checks — the same API surface as the Express server.
+
+<Note>
+The public worker at `meterx-speedtest.meterx-ajithakdev.workers.dev` is available immediately after installing the extension. You only need to deploy your own worker if you want to use your own Cloudflare account.
+</Note>
+
+## Prerequisites
+
+- A Cloudflare account (the free tier is sufficient)
+- Node.js (LTS)
+- Wrangler CLI — install globally with `npm install -g wrangler`, or use `npx wrangler` without installing
+
+## Deployment steps
+
+<Steps>
+  <Step title="Clone the repository and install dependencies">
+    ```bash
+    git clone https://github.com/ajithakdev/meterx-server.git
+    cd meterx-server
+    npm install
+    ```
+  </Step>
+
+  <Step title="Log in to Cloudflare">
+    ```bash
+    npx wrangler login
+    ```
+
+    This opens a browser window to authenticate with your Cloudflare account.
+  </Step>
+
+  <Step title="Navigate to the worker package">
+    ```bash
+    cd packages/worker
+    ```
+  </Step>
+
+  <Step title="Deploy to production">
+    ```bash
+    npx wrangler deploy
+    ```
+
+    Wrangler compiles the TypeScript worker and publishes it to Cloudflare's network.
+  </Step>
+
+  <Step title="Note your deployed worker URL">
+    After a successful deploy, Wrangler prints the worker URL:
+
+    ```
+    https://meterx-speedtest.your-account.workers.dev
+    ```
+
+    Copy this URL — you will need it in the next step.
+  </Step>
+
+  <Step title="Set the custom server URL in the extension">
+    Open MeterX Settings and paste your deployed worker URL into the **Custom Server URL** field, then save.
+  </Step>
+</Steps>
+
+## Local development
+
+To run the worker locally before deploying:
+
+```bash
+cd packages/worker
+npx wrangler dev
+```
+
+The worker runs on `http://localhost:8787`. You can set this as your Custom Server URL during development.
+
+## Wrangler configuration
+
+The worker is configured in `packages/worker/wrangler.toml`:
+
+```toml
+name = "meterx-speedtest"
+main = "src/index.ts"
+compatibility_date = "2025-03-14"
+
+[observability]
+enabled = true
+```
+
+The `name` field sets the subdomain of your deployed worker URL. Change it if you want a different URL.
+
+## CORS behavior
+
+The worker allows requests from browser extension origins by default. Allowed origins are:
+
+- `chrome-extension://` — Chrome and Edge extensions
+- `moz-extension://` — Firefox extensions
+- `null` — requests from local file system (for local development)
+
+Requests from any other origin receive an empty `Access-Control-Allow-Origin` header and are blocked by the browser.
+
+## Edge location
+
+Each request is served by the Cloudflare PoP nearest to the client. The worker reads `request.cf.colo` to get the IATA airport code of the serving PoP (for example, `BOM` for Mumbai or `SIN` for Singapore) and includes it in the `/health` endpoint response:
+
+```json
+{
+  "status": "ok",
+  "server": "cloudflare-worker",
+  "edge": "SIN",
+  "timestamp": "2026-04-24T10:00:00.000Z"
+}
+```
+
+## Free tier limits
+
+<Tip>
+The Cloudflare Workers free plan allows 100,000 requests per day. For personal speed testing this is more than sufficient — a full test suite (download, upload, ping) consumes a small number of requests.
+</Tip>
+
+If you exceed the free tier limit, Cloudflare's paid Workers plan is available with significantly higher request quotas.

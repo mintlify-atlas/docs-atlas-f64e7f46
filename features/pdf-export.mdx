@@ -1,0 +1,126 @@
+---
+title: "Export test results as PDF, JSON, or CSV from MeterX"
+description: "Export MeterX test history as a PDF health report, JSON, or CSV — all generated client-side in the browser with no data sent to any server."
+---
+
+MeterX supports three export formats for your speed test history: a PDF network health report, a JSON file for machine-readable use, and a CSV file for spreadsheet analysis. All exports are generated entirely in the browser — no data is sent to any server.
+
+## How to export
+
+<Steps>
+  <Step title="Open the popup">
+    Click the MeterX icon in your browser toolbar. You need at least one test result in history before exporting.
+  </Step>
+  <Step title="Open the export menu">
+    Click the export button in the popup toolbar. A menu appears with three options: **PDF**, **JSON**, and **CSV**.
+  </Step>
+  <Step title="Select your format">
+    - **PDF** — The popup status line shows "Generating report..." while `html2canvas` and `jsPDF` load and render. When complete, the browser downloads `MeterX-Report-YYYY-MM-DD.pdf`.
+    - **JSON** — Downloads `meterx-export-YYYY-MM-DD.json` immediately. Contains all history entries with ISO timestamps and all measured metrics.
+    - **CSV** — Downloads `meterx-export-YYYY-MM-DD.csv` immediately. Spreadsheet-compatible, with one row per test and columns for all metrics.
+  </Step>
+</Steps>
+
+<Note>
+If the popup does not show an export menu, clicking the export button triggers PDF export directly.
+</Note>
+
+## JSON export format
+
+The JSON export wraps all history entries in a metadata envelope:
+
+```json
+{
+  "exportedAt": "2026-04-24T10:00:00.000Z",
+  "tool": "MeterX",
+  "version": "2026.0.319-MR1.0",
+  "count": 42,
+  "results": [
+    {
+      "timestamp": 1745491200000,
+      "isoTime": "2026-04-24T10:00:00.000Z",
+      "downloadMbps": 94.3,
+      "uploadMbps": 21.7,
+      "pingMs": 18.4,
+      "jitterMs": 2.1,
+      "packetLossPct": 0,
+      "bufferbloatDeltaMs": 8.2,
+      "bufferbloatGrade": "B",
+      "dnsLookupMs": 12,
+      "ipv4Ok": true,
+      "ipv6Ok": false,
+      "edge": "SIN"
+    }
+  ]
+}
+```
+
+## CSV columns
+
+The CSV export contains one row per test with these columns:
+
+`timestamp`, `isoTime`, `downloadMbps`, `uploadMbps`, `pingMs`, `jitterMs`, `packetLossPct`, `bufferbloatDeltaMs`, `bufferbloatGrade`, `dnsLookupMs`, `ipv4Ok`, `ipv6Ok`, `edge`
+
+## What the report contains
+
+The PDF is generated from the full `HistoryEntry[]` array stored locally. It is structured as follows:
+
+<AccordionGroup>
+  <Accordion title="Quality assessment">
+    The overall quality tier (Excellent, Good, Fair, or Poor) computed from the **average** download speed, upload speed, and ping across all history entries. Includes:
+
+    - Connection stability percentage (based on download speed standard deviation relative to the mean)
+    - Stability label: Stable (≥ 85%), Moderate (≥ 70%), Unstable (≥ 50%), Very unstable (< 50%)
+    - Trend label: Stable (< 5% change), Improving, or Declining — comparing the first half of history to the second
+    - Anomaly count: entries where download speed fell below 50% of the historical average
+  </Accordion>
+
+  <Accordion title="Current test results">
+    Average, minimum, and maximum for:
+
+    - Download speed (Mbps)
+    - Upload speed (Mbps)
+    - Ping (ms)
+    - Jitter (ms)
+    - Packet loss (%)
+  </Accordion>
+
+  <Accordion title="Use-case assessment">
+    Four use-case cards showing Good / Moderate / Poor readiness for:
+
+    - Video calls (Zoom, Meet, Teams)
+    - 4K streaming (Netflix, YouTube)
+    - Gaming
+    - Uploads (cloud sync, large files)
+
+    Scores are computed from the averaged metrics across all history entries.
+  </Accordion>
+
+  <Accordion title="Full test history table">
+    A paginated table of every history entry, showing date/time, download speed, upload speed, ping, jitter, and packet loss. Rows where download speed fell below 50% of the historical average are highlighted and marked with an **ANOMALY** badge.
+  </Accordion>
+</AccordionGroup>
+
+## Format and appearance
+
+The report uses the same dark-theme colour palette as the extension UI:
+
+- Background: `#0c0c14`
+- Download speed accent: `#00c8ff`
+- Upload speed accent: `#a855f7`
+- Ping accent: `#34d399`
+- Excellent/Stable indicators: `#34d399`
+- Warning indicators: `#fbbf24`
+- Poor/error indicators: `#f87171`
+
+The PDF is A4 portrait with 8 mm margins. Long history tables paginate automatically, with a "Test History (continued)" header on subsequent pages. Each page includes a footer with the GitHub URL, version (`v2026.0.319`), AGPL-3.0 licence notice, and page number.
+
+A MeterX watermark is rendered diagonally across the background at very low opacity.
+
+## Privacy
+
+<Note>
+The PDF is generated entirely client-side. `html2canvas` renders the report HTML in an off-screen `div` appended to the extension's own document. `jsPDF` converts the canvas to PDF bytes in memory. The file is saved directly to your downloads folder via the browser's download mechanism. No network request is made during export.
+</Note>
+
+The report contains only data already present in your local `chrome.storage.local` history. Sharing the PDF file is your own choice — MeterX does not transmit it anywhere.
